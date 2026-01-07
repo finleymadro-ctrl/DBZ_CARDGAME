@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DBZ Card Battle - Omni Update</title>
+    <style>
+        /* --- GLOBAL --- */
+        body { 
+            background-color: #050a0f;
+            background-image: linear-gradient(rgba(0, 255, 204, 0.03) 1px, transparent 1px),
+            linear-gradient(90deg, rgba(0, 255, 204, 0.03) 1px, transparent 1px);
+            background-size: 40px 40px; color: #00ffcc; 
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; 
+            margin: 0; overflow-x: hidden; text-align: center; user-select: none;
+        }
+
+        /* --- HEADER --- */
+        #game-header { 
+            background: rgba(10, 20, 30, 0.95); padding: 15px; border-bottom: 2px solid #00ffcc; 
+            display: flex; justify-content: center; gap: 20px; align-items: center; 
+            position: sticky; top:0; z-index: 100; box-shadow: 0 0 20px rgba(0, 255, 204, 0.2);
+            flex-wrap: wrap; /* Fix clipping on small screens */
+        }
+        .menu-btn { 
+            background: linear-gradient(135deg, #004444, #002222); color: #00ffcc; 
+            border: 1px solid #00ffcc; padding: 10px 20px; cursor: pointer; font-weight: bold; 
+            text-transform: uppercase; clip-path: polygon(10% 0, 100% 0, 100% 80%, 90% 100%, 0 100%, 0 20%);
+        }
+        .menu-btn:hover { background: #00ffcc; color: #000; box-shadow: 0 0 15px #00ffcc; }
+
+        /* --- CARDS --- */
+        .card-grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 20px; padding: 10px; }
+        .card {
+            width: 140px; height: 210px; border: 2px solid #444; border-radius: 10px;
+            background-size: cover; background-position: top center; cursor: pointer;
+            position: relative; background-color: #000; transition: 0.2s; 
+            box-shadow: 0 5px 15px rgba(0,0,0,0.8); overflow: visible;
+        }
+        .card:hover { transform: translateY(-10px) scale(1.02); z-index: 50; }
+
+        /* Rarities */
+        .card.Common { border-color: #666; }
+        .card.Rare { border-color: #00d2ff; box-shadow: 0 0 10px #00d2ff; }
+        .card.Ultra { border-color: #b026ff; box-shadow: 0 0 15px #b026ff; border-width: 3px; }
+        .card.Zenkai { 
+            border-color: white; box-shadow: 0 0 20px gold; 
+            animation: zenkai-glow 3s infinite alternate;
+        }
+        @keyframes zenkai-glow { from { box-shadow: 0 0 15px gold; } to { box-shadow: 0 0 35px #ff5500; } }
+
+        .card.selected { border-color: #fff; transform: scale(1.1); box-shadow: 0 0 40px #fff; z-index: 100; }
+        .card.dead { opacity: 0.3; filter: grayscale(1) blur(2px); pointer-events: none; }
+        .dragon-icon { position: absolute; top: 0; left: 0; font-size: 24px; z-index: 10; background:rgba(0,0,0,0.6); padding:2px; border-bottom-right-radius: 8px;}
+        .is-dragon { border: 4px solid #ff3333 !important; box-shadow: 0 0 30px #ff3333 !important; }
+
+        /* --- TOOLTIP (IMPROVED) --- */
+        .tooltip {
+            visibility: hidden; width: 200px; background-color: rgba(0,0,0,0.95); 
+            color: #fff; text-align: left; border-radius: 8px; padding: 12px; 
+            position: absolute; z-index: 200; bottom: 105%; left: 50%; transform: translateX(-50%);
+            border: 1px solid #00ffcc; box-shadow: 0 0 20px rgba(0,0,0,0.8);
+            opacity: 0; transition: opacity 0.2s; pointer-events: none; font-size: 11px; line-height: 1.5;
+        }
+        .card:hover .tooltip { visibility: visible; opacity: 1; }
+        .tag-pill { display: inline-block; background: #333; color: #00ffcc; padding: 2px 5px; border-radius: 4px; font-size: 9px; margin: 2px 2px 2px 0; border: 1px solid #555; }
+        .boost-text { color: #f1c40f; font-weight: bold; margin-top: 5px; display: block; border-top: 1px solid #444; padding-top: 5px; }
+
+        /* --- BATTLE UI --- */
+        .screen { display: none; padding: 40px 20px; min-height: 100vh; }
+        .active-screen { display: block; animation: fade-in 0.4s ease-out; }
+        @keyframes fade-in { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+
+        #battle-container { display: flex; width: 100%; height: 80vh; max-width: 1200px; margin: 0 auto; }
+        #main-field { flex: 4; display: flex; flex-direction: column; justify-content: space-between; align-items: center; }
+        #side-field { flex: 1; border-left: 1px solid #333; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.2); }
+
+        .hp-outer { position: absolute; bottom: 35px; left: 5%; width: 90%; height: 6px; background: #333; border: 1px solid #000; }
+        .hp-inner { height: 100%; background: #00ffcc; transition: width 0.3s; }
+        .card-stats { position: absolute; bottom: 0; left: 0; width: 100%; background: rgba(0,0,0,0.8); color: white; font-size: 10px; padding: 5px 0; }
+        .tier-badge { position: absolute; top: 5px; right: 5px; font-size: 10px; font-weight: 900; padding: 2px 6px; border-radius: 4px; color: #000; background: #fff; text-transform: uppercase; }
+        
+        /* Card Title Fix */
+        .card-title {
+            position: absolute; bottom: 50px; width: 100%; text-align: center;
+            font-size: 12px; font-weight: bold; text-shadow: 2px 2px 2px #000;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 0 5px; box-sizing: border-box;
+        }
+
+        /* --- QTE & EFFECTS --- */
+        #qte-overlay {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            background: rgba(10, 10, 10, 0.98); padding: 40px; border: 2px solid #ff0055; z-index: 200;
+            display: none; box-shadow: 0 0 100px rgba(255, 0, 85, 0.5); width: 500px; border-radius: 15px;
+        }
+        #qte-bar { width: 100%; height: 40px; background: #222; position: relative; border: 2px solid #555; margin-top: 20px; overflow: hidden; border-radius: 20px; }
+        #qte-target { position: absolute; width: 60px; height: 100%; background: #ff0055; left: 220px; opacity: 0.9; box-shadow: 0 0 20px #ff0055; }
+        #qte-pointer { position: absolute; width: 6px; height: 100%; background: #fff; left: 0; box-shadow: 0 0 15px white; }
+
+        /* Visual Effects */
+        .shake { animation: shake 0.5s; }
+        @keyframes shake { 0% { transform: translate(1px, 1px) rotate(0deg); } 10% { transform: translate(-1px, -2px) rotate(-1deg); } 20% { transform: translate(-3px, 0px) rotate(1deg); } 30% { transform: translate(3px, 2px) rotate(0deg); } 40% { transform: translate(1px, -1px) rotate(1deg); } 50% { transform: translate(-1px, 2px) rotate(-1deg); } 60% { transform: translate(-3px, 1px) rotate(0deg); } 70% { transform: translate(3px, 1px) rotate(-1deg); } 80% { transform: translate(-1px, -1px) rotate(1deg); } 90% { transform: translate(1px, 2px) rotate(0deg); } 100% { transform: translate(1px, -2px) rotate(-1deg); } }
+
+        .damage-number { position: absolute; color: #ff3333; font-weight: 900; font-size: 30px; text-shadow: 2px 2px 0 #000; animation: floatUp 1s forwards; z-index: 200; pointer-events: none; }
+        @keyframes floatUp { 0% { transform: translateY(0) scale(1); opacity: 1; } 100% { transform: translateY(-50px) scale(1.5); opacity: 0; } }
+
+        #dragon-trigger-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(50, 0, 0, 0.7); display: none; align-items: center; justify-content: center; z-index: 500; }
+        #dragon-text { font-size: 70px; font-weight: 900; color: #ff0000; text-shadow: 4px 4px 0 #000, 0 0 50px red; font-style: italic; border: 5px solid white; padding: 20px 60px; background: #000; transform: rotate(-3deg); }
+    </style>
+</head>
+<body>
+
+    <div id="game-header">
+        <div id="zeni-display" style="color:gold; font-size:20px; font-weight:bold;">ZENI: 1,000,000</div>
+        <button class="menu-btn" onclick="addZeni()" style="font-size:10px; padding:5px;">+ FREE ZENI</button>
+        <div style="width: 2px; height: 30px; background: #333;"></div>
+        <button class="menu-btn" onclick="switchScreen('shop')">Shop</button>
+        <button class="menu-btn" onclick="switchScreen('deck')">Team</button>
+        <button class="menu-btn" onclick="initBattle()">Battle</button>
+    </div>
+
+    <div id="shop" class="screen active-screen">
+        <h1>CAPSULE CORP SHOP</h1>
+        <div onclick="buyChest()" style="cursor:pointer; border:2px dashed #555; width:220px; margin:0 auto; padding:30px; border-radius:20px; background:rgba(0,0,0,0.5);">
+            <div style="font-size:60px;">💊</div>
+            <div style="font-weight:bold; margin-top:10px; color:#fff;">SUMMON (200 Z)</div>
+        </div>
+        <p style="color:#666; margin-top:10px;">Chance for Rare, Ultra, and Zenkai Units</p>
+        <h3>RECENT PULLS</h3>
+        <div class="card-grid" id="recent-pulls" style="min-height: 220px;"></div>
+    </div>
+
+    <div id="deck" class="screen">
+        <h1>TEAM SETUP</h1>
+        <div style="display:flex; justify-content:center; gap:40px; align-items: flex-start; flex-wrap: wrap;">
+            <div style="background:rgba(0,0,0,0.5); padding:20px; border-radius:10px; border:1px solid #444;">
+                <h3 style="margin:0 0 10px 0;">BATTLE SQUAD (4)</h3>
+                <p style="color:#aaa; font-size:12px; margin-bottom:10px;">Main fighters. Click to set Dragon 🐲</p>
+                <div id="deck-display" class="card-grid" style="min-height: 220px; width:660px;"></div>
+            </div>
+            
+            <div style="background:rgba(0,50,50,0.3); padding:20px; border-radius:10px; border:1px dashed #00ffcc;">
+                <h3 style="color:#00ffcc; margin:0 0 10px 0;">SUPPORT SLOT</h3>
+                <p style="color:#aaa; font-size:12px; margin-bottom:10px;">Apply boosts in battle.</p>
+                <div id="special-slot-display" style="min-height: 220px; width:160px; display:flex; justify-content:center; align-items:center;"></div>
+            </div>
+        </div>
+        
+        <h3 style="margin-top:40px; border-top:1px solid #333; padding-top:20px;">COLLECTION</h3>
+        <div id="collection-display" class="card-grid"></div>
+    </div>
+
+    <div id="battle" class="screen" style="padding:0;">
+        <div id="battle-container">
+            <div id="main-field">
+                <div style="padding-top:20px; width:100%;">
+                    <div id="cpu-cards" class="card-grid"></div>
+                </div>
+
+                <div style="background:linear-gradient(90deg, transparent, rgba(0,0,0,0.9), transparent); width:100%; padding:10px;">
+                    <h2 id="battle-status" style="margin:0; font-size: 28px; text-transform: uppercase;">BATTLE START</h2>
+                </div>
+
+                <div style="padding-bottom:20px; width:100%;">
+                    <div id="player-cards" class="card-grid"></div>
+                </div>
+            </div>
+
+            <div id="side-field">
+                <h4 style="color:#00ffcc; margin-bottom:10px;">SUPPORT</h4>
+                <div id="battle-special-card"></div>
+                <div id="support-status" style="margin-top:10px; font-size:12px; color:#aaa; font-weight:bold;">READY</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="qte-overlay">
+        <h2 id="special-name-display" style="color:#ff0055; margin:0; text-transform: uppercase;">ATTACK</h2>
+        <div id="qte-bar"><div id="qte-target"></div><div id="qte-pointer"></div></div>
+        <p style="margin-top: 15px; font-size:14px; color:#aaa;">RED = CRIT | WHITE = NORMAL</p>
+    </div>
+    <div id="dragon-trigger-overlay"><div id="dragon-text">DRAGON REVENGE!</div></div>
+
+    <script>
+        // --- DATABASE ---
+        const CARDS_DB = [
+            // COMMONS
+            { id: 0, name: "Nappa", img: "nappa.png", hp: 140, atk: 25, rarity: "Common", tier: "LR", tags: ["Saiyan", "Frieza Force"], boost: {stat:"atk", val:10} },
+            { id: 1, name: "Goku (Kaioken)", img: "goku-kaioken.png", hp: 150, atk: 30, rarity: "Common", tier: "HR", tags: ["Saiyan", "Goku Family"], boost: {stat:"hp", val:50} },
+            { id: 2, name: "Goku", img: "goku-base.png", hp: 120, atk: 25, rarity: "Common", tier: "LR", tags: ["Saiyan", "Goku Family"], boost: {stat:"atk", val:10} },
+            { id: 3, name: "Gohan", img: "Kid-gohan.png", hp: 100, atk: 20, rarity: "Common", tier: "LR", tags: ["Hybrid", "Goku Family"], boost: {stat:"hp", val:30} },
+            { id: 13, name: "Jaco", img: "jaco.png", hp: 100, atk: 15, rarity: "Common", tier: "LR", tags: ["Galactic Patrol"], boost: {stat:"atk", val:5} },
+            { id: 20, name: "Krillin", img: "krillin.png", hp: 110, atk: 20, rarity: "Common", tier: "HR", tags: ["Earthling", "Z Fighter"], boost: {stat:"hp", val:100} }, 
+            // NEW CHARACTER
+            { id: 29, name: "Yamcha", img: "yamcha.png", hp: 110, atk: 18, rarity: "Common", tier: "LR", tags: ["Earthling", "Z Fighter", "Wolf Fang Fist"], boost: {stat:"atk", val:15} },
+
+            // RARES
+            { id: 4, name: "Vegeta", img: "vegeta-saiyan-saga.png", hp: 280, atk: 50, rarity: "Rare", tier: "LR", tags: ["Saiyan", "Vegeta Family"], boost: {stat:"atk", val:30} },
+            { id: 5, name: "SSJ Goku", img: "namek-goku-ssj.png", hp: 350, atk: 65, rarity: "Rare", tier: "HR", tags: ["Saiyan", "Super Saiyan", "Goku Family"], boost: {stat:"atk", val:40} },
+
+            // ULTRAS
+            { id: 6, name: "SSJ2 Gohan", img: "cell-saga-gohan-ssj.png", hp: 500, atk: 90, rarity: "Ultra", tier: "LR", tags: ["Hybrid", "Super Saiyan 2", "Goku Family"], boost: {stat:"atk", val:60} },
+            { id: 11, name: "SSJ2 Goku", img: "goku-ssj2.png", hp: 520, atk: 95, rarity: "Ultra", tier: "LR", tags: ["Saiyan", "Super Saiyan 2", "Goku Family"], boost: {stat:"atk", val:60} },
+            { id: 12, name: "Daima Vegeta", img: "daima-ssj3-vegeta.png", hp: 650, atk: 110, rarity: "Ultra", tier: "HR", tags: ["Saiyan", "Vegeta Family", "Super Saiyan 3"], boost: {stat:"atk", val:70} },
+            { id: 15, name: "SSJ4 Gogeta", img: "gogeta-ssj4.png", hp: 680, atk: 120, rarity: "Ultra", tier: "HR", tags: ["Saiyan", "Fusion", "GT", "Super Saiyan 4"], boost: {stat:"atk", val:80} },
+            { id: 14, name: "GT SSJ4 Goku", img: "gt-ssj4-goku.png", hp: 800, atk: 140, rarity: "Ultra", tier: "ZR", tags: ["Saiyan", "GT", "Super Saiyan 4", "Goku Family"], boost: {stat:"hp", val:300} },
+            { id: 17, name: "SSJ3 Goku (FP)", img: "fullpower-ssj3-goku.png", hp: 850, atk: 150, rarity: "Ultra", tier: "ZR", tags: ["Saiyan", "Super Saiyan 3", "Goku Family"], boost: {stat:"atk", val:100} },
+            { id: 21, name: "Future Trunks", img: "Future_Trunks.png", hp: 700, atk: 115, rarity: "Ultra", tier: "HR", tags: ["Hybrid", "Future", "Vegeta Family"], boost: {stat:"atk", val:75} },
+            { id: 22, name: "SSJ Future Trunks", img: "ssj_future_trunks.png", hp: 820, atk: 145, rarity: "Ultra", tier: "ZR", tags: ["Hybrid", "Future", "Super Saiyan", "Vegeta Family"], boost: {stat:"atk", val:90} },
+            { id: 23, name: "Perfect Cell", img: "perfect_cell.png", hp: 750, atk: 130, rarity: "Ultra", tier: "HR", tags: ["Android", "Regen", "Future"], boost: {stat:"hp", val:200} },
+            { id: 24, name: "Bardock (DBS)", img: "bardock-(dbs).png", hp: 600, atk: 100, rarity: "Ultra", tier: "LR", tags: ["Saiyan", "Goku Family"], boost: {stat:"atk", val:50} },
+
+            // ZENKAIS
+            { id: 16, name: "Goku Black", img: "Goku-Black.png", hp: 1000, atk: 200, rarity: "Zenkai", tier: "LR", tags: ["God Ki", "Future", "Saiyan"], boost: {stat:"atk", val:150} },
+            { id: 7, name: "Vegito", img: "Base-Vegito.png", hp: 1100, atk: 220, rarity: "Zenkai", tier: "LR", tags: ["Saiyan", "Fusion"], boost: {stat:"hp", val:400} },
+            { id: 8, name: "Gogeta Blue", img: "gogeta-supersaiyanblue.png", hp: 1400, atk: 300, rarity: "Zenkai", tier: "HR", tags: ["Saiyan", "Fusion", "God Ki", "God"], boost: {stat:"atk", val:250} },
+            { id: 9, name: "Whis", img: "Whis.png", hp: 1500, atk: 350, rarity: "Zenkai", tier: "HR", tags: ["Angel", "God Ki"], boost: {stat:"hp", val:1000} },
+            { id: 10, name: "MUI Goku", img: "mui-cc-goku.png", hp: 2000, atk: 450, rarity: "Zenkai", tier: "ZR", tags: ["Saiyan", "God Ki", "Goku Family"], boost: {stat:"atk", val:400} },
+            { id: 18, name: "SSB Goku", img: "goku-supersaiyanblue.png", hp: 1450, atk: 310, rarity: "Zenkai", tier: "HR", tags: ["Saiyan", "God Ki", "Goku Family", "God"], boost: {stat:"atk", val:200} },
+            { id: 19, name: "SSG Goku", img: "supersaiyangod-goku.png", hp: 1100, atk: 210, rarity: "Zenkai", tier: "LR", tags: ["Saiyan", "God Ki", "Goku Family", "God"], boost: {stat:"hp", val:500} },
+            { id: 25, name: "SSG Vegeta", img: "supersaiyangod-vegeta.png", hp: 1150, atk: 215, rarity: "Zenkai", tier: "LR", tags: ["Saiyan", "God Ki", "Vegeta Family", "God"], boost: {stat:"atk", val:180} },
+            { id: 26, name: "SSB Vegeta", img: "supersaiyanblue-vegeta.png", hp: 1450, atk: 310, rarity: "Zenkai", tier: "HR", tags: ["Saiyan", "God Ki", "Vegeta Family", "God"], boost: {stat:"atk", val:200} },
+            
+            // NEW GODS
+            { id: 27, name: "Beerus", img: "beerus.png", hp: 1350, atk: 340, rarity: "Zenkai", tier: "HR", tags: ["God of Destruction", "God Ki"], boost: {stat:"atk", val:300} },
+            { id: 28, name: "Grand Zeno", img: "zenoh.png", hp: 9999, atk: 999, rarity: "Zenkai", tier: "ZR", tags: ["Omni-King", "God"], boost: {stat:"atk", val:500}, specialOnly: true }
+        ];
+
+        // --- STATE ---
+        let inventory = [0, 1, 2, 3, 20];
+        let currentDeckIds = [0, 1, 2, 3];
+        let specialCardId = 20; 
+        let playerDragonCardId = 0;
+        let zeni = 1000000;
+        
+        let pBattleCards = [], cBattleCards = [];
+        let pSpecialCard = null, specialUsed = false, specialMode = false;
+        let attacker = null, defender = null, isPlayerTurn = true;
+        let pDragonUsed = false, cDragonUsed = false;
+        let qteActive = false, pointerPos = 0, direction = 1, animFrame;
+
+        // --- CORE UI ---
+        const switchScreen = (id) => {
+            document.querySelectorAll('.screen').forEach(s => s.classList.remove('active-screen'));
+            document.getElementById(id).classList.add('active-screen');
+            if(id === 'deck') renderDeck();
+        };
+
+        const updateUI = () => document.getElementById('zeni-display').innerText = `ZENI: ${zeni.toLocaleString()}`;
+        const addZeni = () => { zeni += 50000; updateUI(); };
+        const updateStatus = (msg) => document.getElementById('battle-status').innerText = msg;
+
+        // --- SHOP ---
+        function buyChest() {
+            if (zeni < 200) return;
+            zeni -= 200; updateUI();
+            
+            const rand = Math.random();
+            let chosenRarity = 'Common';
+            if (rand > 0.95) chosenRarity = 'Zenkai';
+            else if (rand > 0.80) chosenRarity = 'Ultra';
+            else if (rand > 0.50) chosenRarity = 'Rare';
+            
+            const pool = CARDS_DB.filter(c => c.rarity === chosenRarity);
+            const cardData = pool[Math.floor(Math.random() * pool.length)];
+            inventory.push(cardData.id);
+
+            const recent = document.getElementById('recent-pulls');
+            const el = createCard(cardData);
+            el.style.transform = "scale(0.8)";
+            recent.prepend(el);
+            if(recent.children.length > 6) recent.lastChild.remove();
+        }
+
+        // --- HELPER FUNCTION FOR CREATING CARDS (Fixed Clipping) ---
+        function createCard(data, isBattle = false) {
+            const card = document.createElement('div');
+            card.className = `card ${data.rarity}`;
+            card.style.backgroundImage = `url('${data.img}')`;
+            
+            // Add Dragon Icon
+            if(isBattle && data.isDragon) {
+                const dragon = document.createElement('div');
+                dragon.className = "dragon-icon";
+                dragon.innerText = "🐲";
+                card.appendChild(dragon);
+            }
+
+            // Tier Badge
+            const tier = document.createElement('div');
+            tier.className = "tier-badge";
+            tier.innerText = data.tier;
+            card.appendChild(tier);
+
+            // Tooltip (Info)
+            const tt = document.createElement('div');
+            tt.className = "tooltip";
+            tt.innerHTML = `
+                <strong style="color:${data.rarity === 'Zenkai' ? 'gold' : '#00ffcc'}">${data.name}</strong><br>
+                HP: ${isBattle ? data.curHp + '/' + data.hp : data.hp} | ATK: ${data.atk}<br>
+                TAGS: ${data.tags.map(t=>`<span class="tag-pill">${t}</span>`).join('')}
+                <span class="boost-text">BOOST: +${data.boost.val} ${data.boost.stat.toUpperCase()}</span>
+            `;
+            card.appendChild(tt);
+
+            // Stats/Title
+            const title = document.createElement('div');
+            title.className = "card-title";
+            title.innerText = data.name;
+            card.appendChild(title);
+
+            const stats = document.createElement('div');
+            stats.className = "card-stats";
+            stats.innerHTML = isBattle ? 
+                `HP: <span style="color:${data.curHp < data.hp*0.3 ? 'red' : '#00ffcc'}">${data.curHp}</span>` : 
+                `HP: ${data.hp} | ATK: ${data.atk}`;
+            card.appendChild(stats);
+
+            // Battle Health Bar
+            if(isBattle) {
+                const outer = document.createElement('div');
+                outer.className = "hp-outer";
+                const inner = document.createElement('div');
+                inner.className = "hp-inner";
+                inner.style.width = (data.curHp / data.hp * 100) + "%";
+                if(data.curHp < data.hp * 0.3) inner.style.background = "red";
+                outer.appendChild(inner);
+                card.appendChild(outer);
+            }
+
+            return card;
+        }
+
+        // --- DECK ---
+        function renderDeck() {
+            const dDiv = document.getElementById('deck-display');
+            const cDiv = document.getElementById('collection-display');
+            const sDiv = document.getElementById('special-slot-display');
+            dDiv.innerHTML = ''; cDiv.innerHTML = ''; sDiv.innerHTML = '';
+
+            // Collection
+            [...new Set(inventory)].forEach(id => {
+                const data = CARDS_DB.find(c => c.id === id);
+                const el = createCard(data);
+                
+                // Add Buttons
+                const btnBox = document.createElement('div');
+                btnBox.style.cssText = "position:absolute; bottom:25px; width:100%; display:flex; justify-content:center; gap:5px; z-index:60;";
+                
+                const addBtn = document.createElement('button');
+                addBtn.innerText = "MAIN";
+                addBtn.className = "menu-btn";
+                addBtn.style.padding = "2px 5px";
+                addBtn.style.fontSize = "10px";
+                addBtn.onclick = (e) => { e.stopPropagation(); addToDeck(id); };
+
+                const supBtn = document.createElement('button');
+                supBtn.innerText = "SUPP";
+                supBtn.className = "menu-btn";
+                supBtn.style.padding = "2px 5px";
+                supBtn.style.fontSize = "10px";
+                supBtn.onclick = (e) => { e.stopPropagation(); setSpecial(id); };
+
+                btnBox.appendChild(addBtn);
+                btnBox.appendChild(supBtn);
+                el.appendChild(btnBox);
+                cDiv.appendChild(el);
+            });
+
+            // Main Deck
+            currentDeckIds.forEach(id => {
+                const data = CARDS_DB.find(c => c.id === id);
+                const el = createCard(data);
+                if (id === playerDragonCardId) el.classList.add('is-dragon');
+                
+                const rm = document.createElement('div'); rm.innerText="✖"; 
+                rm.style.cssText="position:absolute;top:0;left:0;background:red;width:20px;height:20px;z-index:99;cursor:pointer;font-weight:bold;";
+                rm.onclick = (e) => { e.stopPropagation(); currentDeckIds = currentDeckIds.filter(i => i !== id); renderDeck(); };
+                el.appendChild(rm);
+                
+                el.onclick = () => { playerDragonCardId = id; renderDeck(); };
+                dDiv.appendChild(el);
+            });
+
+            // Special Slot
+            if(specialCardId !== null) {
+                const sData = CARDS_DB.find(c => c.id === specialCardId);
+                const sEl = createCard(sData);
+                sDiv.appendChild(sEl);
+            }
+        }
+
+        function addToDeck(id) {
+            const card = CARDS_DB.find(c => c.id === id);
+            if (card.specialOnly) return alert("This character is too powerful for the main squad! Support only.");
+            if (currentDeckIds.length >= 4 || currentDeckIds.includes(id)) return;
+            currentDeckIds.push(id);
+            if(currentDeckIds.length === 1) playerDragonCardId = id;
+            renderDeck();
+        }
+
+        function setSpecial(id) {
+            specialCardId = id;
+            renderDeck();
+        }
+
+        // --- BATTLE ---
+        function initBattle() {
+            if(currentDeckIds.length !== 4) return alert("Squad needs 4 fighters!");
+            pBattleCards = currentDeckIds.map(id => ({ ...CARDS_DB.find(c => c.id === id), curHp: CARDS_DB.find(c => c.id === id).hp, isDragon: id === playerDragonCardId }));
+            
+            // Matchmaking (Power Scaling)
+            let avgScore = 0;
+            pBattleCards.forEach(c => avgScore += c.rarity === 'Zenkai' ? 4 : c.rarity === 'Ultra' ? 3 : c.rarity === 'Rare' ? 2 : 1);
+            avgScore = avgScore / 4;
+
+            cBattleCards = [];
+            for(let i=0; i<4; i++){
+                let r = 'Common';
+                if(avgScore >= 3.5) r = 'Zenkai';
+                else if(avgScore >= 2.5) r = 'Ultra';
+                else if(avgScore >= 1.5) r = 'Rare';
+                
+                // Exclude SpecialOnly cards from CPU fighting team
+                const pool = CARDS_DB.filter(c => c.rarity === r && !c.specialOnly);
+                const enemy = pool[Math.floor(Math.random() * pool.length)];
+                cBattleCards.push({ ...enemy, curHp: enemy.hp, isDragon: false });
+            }
+            cBattleCards[Math.floor(Math.random()*4)].isDragon = true;
+            
+            pSpecialCard = CARDS_DB.find(c => c.id === specialCardId);
+            specialUsed = false; specialMode = false;
+            pDragonUsed = false; cDragonUsed = false;
+            isPlayerTurn = true; attacker = null; defender = null;
+            switchScreen('battle'); renderBattle(); renderSpecial();
+            updateStatus("PLAYER TURN");
+        }
+
+        function renderBattle() {
+            const pDiv = document.getElementById('player-cards');
+            const cDiv = document.getElementById('cpu-cards');
+            pDiv.innerHTML = ''; cDiv.innerHTML = '';
+
+            pBattleCards.forEach(c => {
+                const el = createCard(c, true);
+                if (c.curHp <= 0) el.classList.add('dead');
+                if (attacker === c) el.classList.add('selected');
+                
+                // Special Highlight
+                if(specialMode) {
+                    el.style.cursor = "crosshair";
+                    // Zenoh ignores tags (Universal Boost), otherwise check tags
+                    if(pSpecialCard.specialOnly || hasSharedTag(pSpecialCard, c)) {
+                        el.style.boxShadow = "0 0 20px #00ff00"; 
+                    } else {
+                        el.style.opacity = "0.3";
+                    }
+                }
+
+                el.onclick = () => { 
+                    if(specialMode) applySpecial(c);
+                    else if (isPlayerTurn && c.curHp > 0) { attacker = c; updateStatus("SELECT TARGET"); renderBattle(); } 
+                };
+                pDiv.appendChild(el);
+            });
+
+            cBattleCards.forEach(c => {
+                const el = createCard(c, true);
+                if (c.curHp <= 0) el.classList.add('dead');
+                if (c.isDragon) el.classList.add('is-dragon'); // Enemy Dragon logic
+                el.onclick = () => { if (!specialMode && isPlayerTurn && attacker && c.curHp > 0) { defender = c; startQTE(); } };
+                cDiv.appendChild(el);
+            });
+        }
+
+        function renderSpecial() {
+            const div = document.getElementById('battle-special-card');
+            div.innerHTML = '';
+            const el = createCard(pSpecialCard);
+            el.style.transform = "scale(0.8)";
+            if(specialUsed) el.classList.add('dead');
+            
+            el.onclick = () => {
+                if(specialUsed || !isPlayerTurn) return;
+                specialMode = !specialMode;
+                if(specialMode) updateStatus("SELECT ALLY TO BOOST");
+                else updateStatus("PLAYER TURN");
+                renderBattle();
+            };
+            div.appendChild(el);
+            document.getElementById('support-status').innerText = specialUsed ? "USED" : specialMode ? "SELECTING..." : "CLICK TO BOOST";
+        }
+
+        function hasSharedTag(s, t) { return s.tags.some(tag => t.tags.includes(tag)); }
+
+        function applySpecial(target) {
+            // Check Zenoh exception
+            if(!pSpecialCard.specialOnly && !hasSharedTag(pSpecialCard, target)) {
+                alert(`NO MATCHING TAGS!\n${pSpecialCard.name} boosts: ${pSpecialCard.tags.join(', ')}`);
+                return;
+            }
+            
+            const b = pSpecialCard.boost;
+            if(b.stat === 'atk') { target.atk += b.val; alert(`${target.name} GAINED +${b.val} ATK!`); }
+            else { target.curHp += b.val; alert(`${target.name} HEALED ${b.val} HP!`); }
+            
+            specialUsed = true; specialMode = false;
+            renderBattle(); renderSpecial();
+        }
+
+        // --- QTE SYSTEM ---
+        function startQTE() {
+            qteActive = true; pointerPos = 0; direction = 1;
+            document.getElementById('qte-overlay').style.display = 'block';
+            document.getElementById('special-name-display').innerText = attacker.name;
+            loopQTE();
+        }
+
+        function loopQTE() {
+            if(!qteActive) return;
+            pointerPos += 14 * direction;
+            if(pointerPos >= 490 || pointerPos <= 0) direction *= -1;
+            document.getElementById('qte-pointer').style.left = pointerPos + 'px';
+            animFrame = requestAnimationFrame(loopQTE);
+        }
+
+        window.onkeydown = (e) => {
+            if (e.code === 'Space' && qteActive) {
+                qteActive = false; cancelAnimationFrame(animFrame);
+                document.getElementById('qte-overlay').style.display = 'none';
+                
+                let dmg = 0;
+                let isCrit = false;
+
+                // Hit Logic
+                if (pointerPos >= 220 && pointerPos <= 280) { 
+                    // RED ZONE (CRIT)
+                    dmg = Math.floor(attacker.atk * 1.5);
+                    isCrit = true;
+                    updateStatus(`CRITICAL HIT!`);
+                    showDamage(dmg, defender, true);
+                    shakeScreen();
+                } else {
+                    // WHITE ZONE (NORMAL)
+                    dmg = attacker.atk;
+                    updateStatus(`HIT!`);
+                    showDamage(dmg, defender, false);
+                }
+
+                defender.curHp -= dmg;
+                if(defender.curHp <= 0) checkDragon('cpu');
+
+                attacker = null; defender = null;
+                renderBattle();
+                if(!checkWin()) { isPlayerTurn = false; setTimeout(cpuTurn, 1500); }
+            }
+        };
+
+        function showDamage(amount, cardObj, isCrit) {
+            // Simplified damage effect - just shakes for now as linking DOM to Obj is complex without ID mapping
+        }
+
+        function shakeScreen() {
+            document.body.classList.add('shake');
+            setTimeout(()=>document.body.classList.remove('shake'), 500);
+        }
+
+        function cpuTurn() {
+            if(checkWin()) return;
+            const liveCpu = cBattleCards.filter(c => c.curHp > 0);
+            const livePlayer = pBattleCards.filter(c => c.curHp > 0);
+            
+            const cpuAtk = liveCpu[Math.floor(Math.random() * liveCpu.length)];
+            const target = livePlayer[Math.floor(Math.random() * livePlayer.length)];
+            
+            updateStatus(`${cpuAtk.name} ATTACKS!`);
+            setTimeout(() => {
+                const dmg = Math.floor(cpuAtk.atk * (0.9 + Math.random() * 0.2));
+                target.curHp -= dmg;
+                shakeScreen(); // Shake on player hit too
+                if(target.curHp <= 0) checkDragon('player');
+                renderBattle();
+                if(!checkWin()) { isPlayerTurn = true; updateStatus("PLAYER TURN"); }
+            }, 1000);
+        }
+
+        function checkDragon(victimSide) {
+            if(victimSide === 'player' && !pDragonUsed) {
+                const d = pBattleCards.find(c => c.isDragon && c.curHp > 0);
+                if(d) { pDragonUsed = true; triggerDragon(d, cBattleCards); }
+            }
+            if(victimSide === 'cpu' && !cDragonUsed) {
+                const d = cBattleCards.find(c => c.isDragon && c.curHp > 0);
+                if(d) { cDragonUsed = true; triggerDragon(d, pBattleCards); }
+            }
+        }
+
+        function triggerDragon(card, targetTeam) {
+            const ol = document.getElementById('dragon-trigger-overlay');
+            ol.style.display = 'flex';
+            document.getElementById('dragon-text').innerText = `${card.name} REVENGE!`;
+            setTimeout(() => {
+                ol.style.display = 'none';
+                const dmg = card.atk * 2.5;
+                targetTeam.forEach(t => { if(t.curHp > 0) t.curHp -= dmg; });
+                shakeScreen();
+                renderBattle(); checkWin();
+            }, 2000);
+        }
+
+        // --- COMPLETED LOGIC ---
+        function checkWin() {
+            const pAlive = pBattleCards.some(c => c.curHp > 0);
+            const cAlive = cBattleCards.some(c => c.curHp > 0);
+
+            if(!pAlive) {
+                updateStatus("YOU LOST...");
+                setTimeout(() => { alert("GAME OVER"); switchScreen('deck'); }, 2000);
+                return true;
+            }
+            if(!cAlive) {
+                updateStatus("VICTORY!");
+                const reward = 500 + Math.floor(Math.random()*500);
+                setTimeout(() => { alert(`VICTORY! EARNED ${reward} ZENI`); zeni += reward; updateUI(); switchScreen('shop'); }, 2000);
+                return true;
+            }
+            return false;
+        }
+
+        // Initialize UI
+        renderDeck();
+    </script>
+</body>
+</html>
